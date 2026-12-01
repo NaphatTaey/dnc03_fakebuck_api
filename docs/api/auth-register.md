@@ -9,9 +9,7 @@
 | **Content-Type** | `application/json` |
 | **Auth** | ไม่ต้องใช้ |
 
-> **สถานะ:** ยังเปิดใช้งานไม่ได้ เพราะยังไม่ได้เลือกวิธี hash รหัสผ่าน
-> ตอนนี้ request ที่ผ่าน validation จะได้ `501 Not Implemented` เสมอ
-> (ดู [501](#501-not-implemented))
+รหัสผ่านถูก hash ด้วย argon2id ก่อนบันทึก ระบบไม่เก็บรหัสผ่านจริงและไม่ส่ง hash กลับใน response
 
 ## Request body
 
@@ -40,14 +38,14 @@ body ต้องเป็น JSON object และห้ามส่ง field �
 ```json
 {
   "data": {
-    "id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+    "id": "01a230aa-d9fb-764e-a4c2-bbca80722059",
     "email": "taey@example.com",
     "displayName": "Taey",
     "bio": null,
     "profileImageUrl": null,
     "coverImageUrl": null,
-    "createdAt": "2026-12-01T05:30:00.000Z",
-    "updatedAt": "2026-12-01T05:30:00.000Z"
+    "createdAt": "2026-12-01T08:13:53.019Z",
+    "updatedAt": "2026-12-01T08:13:53.019Z"
   }
 }
 ```
@@ -151,19 +149,6 @@ body ไม่ใช่ JSON ที่ถูกต้อง
   "error": {
     "code": "EMAIL_ALREADY_REGISTERED",
     "message": "Email is already registered"
-  }
-}
-```
-
-### 501 Not Implemented: `NOT_IMPLEMENTED`
-
-ชั่วคราว: ระบบยังไม่ได้ตั้งค่าการ hash รหัสผ่าน จึงยังไม่บันทึกผู้ใช้ จะเอาออกเมื่อเลือกวิธี hash แล้ว
-
-```json
-{
-  "error": {
-    "code": "NOT_IMPLEMENTED",
-    "message": "Password hashing is not set up yet"
   }
 }
 ```
