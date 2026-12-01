@@ -8,6 +8,7 @@
 | **Path** | `/auth/register` |
 | **Content-Type** | `application/json` |
 | **Auth** | ไม่ต้องใช้ |
+| **Status** | ✅ ใช้งานได้ (อัปเดต 2026-12-01) |
 
 รหัสผ่านถูก hash ด้วย argon2id ก่อนบันทึก ระบบไม่เก็บรหัสผ่านจริงและไม่ส่ง hash กลับใน response
 
