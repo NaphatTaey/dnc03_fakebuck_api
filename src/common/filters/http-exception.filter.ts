@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import type { ErrorBody, ErrorResponse } from '../error-response.js';
+import { DomainError } from '../errors/domain-error.js';
+import { domainErrorStatus } from './domain-error-status.js';
 
 const INTERNAL_ERROR: ErrorBody = {
   code: 'INTERNAL_ERROR',
@@ -51,6 +53,8 @@ function toErrorBody(exception: HttpException): ErrorBody {
 
 /**
  * Turns every error into `{ error: { code, message, details? } }`.
+ * - DomainError: status from the domainErrorStatus table.
+ * - HttpException: its own status.
  * Unexpected errors (and 5xx other than 501) answer a generic
  * INTERNAL_ERROR and are logged, so no internals reach the client.
  */
@@ -60,6 +64,20 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
+
+    if (exception instanceof DomainError) {
+      const status = domainErrorStatus[exception.code];
+      if (status !== undefined) {
+        const payload: ErrorResponse = {
+          error: { code: exception.code, message: exception.message },
+        };
+        res.status(status).json(payload);
+        return;
+      }
+      this.logger.error(
+        `No HTTP status mapped for domain error code "${exception.code}": add it to domainErrorStatus`,
+      );
+    }
 
     const status =
       exception instanceof HttpException

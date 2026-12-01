@@ -30,3 +30,11 @@ Nest's packages are ESM only, and this project is ESM too: relative imports end 
 In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by default), and `src/app.module.ts` is the root module that imports the others.
 
 This project has no test setup. Don't add tests or test tooling unless the task asks for it.
+
+## Errors
+
+Every error response is `{ "error": { "code", "message", "details"? } }`, built by the global filter in `src/common/filters/http-exception.filter.ts`.
+
+- A broken business rule is a domain error: a class extending `DomainError` (`src/common/errors/domain-error.ts`) with a `code`, kept next to its feature (e.g. `src/user/user.errors.ts`). Services and repositories throw it; they don't throw Nest's `HttpException`s and don't know HTTP statuses.
+- The HTTP status of each code lives in one table, `src/common/filters/domain-error-status.ts`. Add a row for every new domain error: an unmapped code answers 500 `INTERNAL_ERROR` and logs an error.
+- Request validation errors come from the Zod schema (`@Body({ schema })`) and answer 400 `VALIDATION_FAILED` with `details`.
