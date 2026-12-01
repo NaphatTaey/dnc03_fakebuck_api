@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)\S+$/;
 
-const requiredString = (field: string) =>
+const requiredString = (field: string): z.ZodString =>
   z.string({
     error: (issue) =>
       issue.input === undefined
