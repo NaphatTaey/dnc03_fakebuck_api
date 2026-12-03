@@ -16,4 +16,9 @@ export class HashService {
   verify(hash: string, plain: string): Promise<boolean> {
     return argon2.verify(hash, plain);
   }
+
+  /** True when the hash was made with other parameters than hash() uses now. */
+  needsRehash(hash: string): boolean {
+    return argon2.needsRehash(hash);
+  }
 }

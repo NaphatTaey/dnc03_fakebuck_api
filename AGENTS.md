@@ -27,14 +27,29 @@ A route handler can return a web `Response`, a `ReadableStream` or an async gene
 
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`).
 
-In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by default), and `src/app.module.ts` is the root module that imports the others.
+In this project, `src/main.ts` creates the app and listens on `PORT` (8000 by default, read through `AppConfigService`: `config.app.port`), and `src/app.module.ts` is the root module that imports the others.
 
 This project has no test setup. Don't add tests or test tooling unless the task asks for it.
+
+## Responses
+
+Success bodies are `{ "data": ... }`. Controllers never return what a service gave them: they map it to a response DTO (`toUserResponse()` in `src/user/dto/user-response.dto.ts`), so the fields sent are listed in one place and dates are ISO strings. Services and repositories work with domain types (`PublicUser`).
 
 ## Errors
 
 Every error response is `{ "error": { "code", "message", "details"? } }`, built by the global filter in `src/common/filters/http-exception.filter.ts`.
 
 - A broken business rule is a domain error: a class extending `DomainError` (`src/common/errors/domain-error.ts`) with a `code`, kept next to its feature (e.g. `src/user/user.errors.ts`). Services and repositories throw it; they don't throw Nest's `HttpException`s and don't know HTTP statuses.
-- The HTTP status of each code lives in one table, `src/common/filters/domain-error-status.ts`. Add a row for every new domain error: an unmapped code answers 500 `INTERNAL_ERROR` and logs an error.
-- Request validation errors come from the Zod schema (`@Body({ schema })`) and answer 400 `VALIDATION_FAILED` with `details`.
+- The HTTP status of each code lives in one table, `src/common/filters/domain-error-status.ts`. Add a row for every new domain error: an unmapped code answers 500 `INTERNAL_SERVER_ERROR` and logs an error.
+- Repositories must not let a `Prisma.PrismaClientValidationError` escape: its message prints the whole query (password hashes included) and the filter logs it. Rethrow an error with no data, as `UserRepository` does.
+- Request validation errors come from the Zod schema (`@Body({ schema })`) and answer 400 `VALIDATION_ERROR` with `details`. Malformed JSON answers 400 `INVALID_JSON`; other HttpExceptions take their status name as the code (e.g. 413 `PAYLOAD_TOO_LARGE`).
+
+## Authentication
+
+Sign-in issues a JWT access token (`@nestjs/jwt`, HS256, `sub` = user id) that clients send as `Authorization: Bearer <token>`. The API keeps no session: there is no logout endpoint and a token is valid until it expires (`JWT_EXPIRES_IN_SECONDS`).
+
+- `AccessTokenGuard` (`src/auth/access-token.guard.ts`, registered as `APP_GUARD` in `AppModule`) makes **every route require a valid token**. Mark open routes `@Public()` (`src/auth/public.decorator.ts`); read the user with `@CurrentUser()` (`src/auth/current-user.decorator.ts`, a `PublicUser`). It loads the user on every request, so a deleted user is shut out at once. Every failure answers 401 `UNAUTHENTICATED` with `WWW-Authenticate: Bearer`.
+- `TokenService` (`src/token/`) signs and verifies tokens and accepts only HS256. `JWT_SECRET` must be at least 32 characters.
+- Passwords are argon2 (`HashService`). `AuthService` checks them (`verifyCredentials()`: a dummy hash for unknown emails, rehash on login); `UserService` hashes on create and stores what it is given.
+- Rate limits use `@nestjs/throttler` with two named throttlers (`src/auth/throttle.ts`): `default` per IP and `account` per email in the body. Routes opt in with `@UseGuards(ThrottlerGuard)`; skip `account` where the body has no email to key on.
+

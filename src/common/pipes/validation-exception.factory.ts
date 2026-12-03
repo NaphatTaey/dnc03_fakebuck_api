@@ -36,8 +36,8 @@ export function validationExceptionFactory(
   issues: readonly Issue[],
 ): BadRequestException {
   const body: ErrorBody = {
-    code: 'VALIDATION_FAILED',
-    message: 'Request validation failed',
+    code: 'VALIDATION_ERROR',
+    message: 'Validation failed',
     details: issues.flatMap((issue) => toDetails(issue)),
   };
   return new BadRequestException(body);

@@ -5,5 +5,7 @@ import { HttpStatus } from '@nestjs/common';
  * domain error: a code missing from this table answers 500 and is logged.
  */
 export const domainErrorStatus: Readonly<Record<string, HttpStatus>> = {
-  EMAIL_ALREADY_REGISTERED: HttpStatus.CONFLICT,
+  EMAIL_ALREADY_EXISTS: HttpStatus.CONFLICT,
+  INVALID_CREDENTIALS: HttpStatus.UNAUTHORIZED,
+  UNAUTHENTICATED: HttpStatus.UNAUTHORIZED,
 };

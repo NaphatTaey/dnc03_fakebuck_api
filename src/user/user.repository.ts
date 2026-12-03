@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../persistence/generated/prisma/client.js';
 import { PrismaService } from '../persistence/prisma.service.js';
-import { EmailAlreadyRegisteredError } from './user.errors.js';
-import type { PublicUser } from './user.types.js';
+import { EmailAlreadyExistsError } from './user.errors.js';
+import type { PublicUser, UserCredentials } from './user.types.js';
 
 /**
  * Picks the PublicUser fields. create() returns Prisma's row as PublicUser,
@@ -30,7 +30,7 @@ export type NewUser = {
 export class UserRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** @throws EmailAlreadyRegisteredError */
+  /** @throws EmailAlreadyExistsError */
   async create(user: NewUser): Promise<PublicUser> {
     try {
       return await this.prisma.user.create({
@@ -40,10 +40,45 @@ export class UserRepository {
     } catch (error) {
       // The only unique column of users is email.
       if (this.isUniqueConstraintError(error)) {
-        throw new EmailAlreadyRegisteredError();
+        throw new EmailAlreadyExistsError();
       }
-      throw error;
+      throw this.withoutQueryArguments(error, 'users.create');
     }
+  }
+
+  async existsByEmail(email: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    return user !== null;
+  }
+
+  async findCredentialsByEmail(email: string): Promise<UserCredentials | null> {
+    const row = await this.prisma.user.findUnique({
+      where: { email },
+      select: { ...publicUserSelect, passwordHash: true },
+    });
+    if (row === null) {
+      return null;
+    }
+    const { passwordHash, ...user } = row;
+    return { user, passwordHash };
+  }
+
+  async findById(id: string): Promise<PublicUser | null> {
+    return this.prisma.user.findUnique({
+      where: { id },
+      select: publicUserSelect,
+    });
+  }
+
+  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: { passwordHash },
+      select: { id: true },
+    });
   }
 
   /** True when a Prisma call failed on a unique constraint (P2002). */
@@ -52,5 +87,17 @@ export class UserRepository {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2002'
     );
+  }
+
+  /**
+   * A PrismaClientValidationError prints the whole query in its message,
+   * password hash included, and the exception filter logs that message.
+   * Replace it with an error that names the query but carries no data.
+   */
+  private withoutQueryArguments(error: unknown, query: string): unknown {
+    if (error instanceof Prisma.PrismaClientValidationError) {
+      return new Error(`Invalid arguments for ${query}`);
+    }
+    return error;
   }
 }

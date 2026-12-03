@@ -12,7 +12,7 @@ import { DomainError } from '../errors/domain-error.js';
 import { domainErrorStatus } from './domain-error-status.js';
 
 const INTERNAL_ERROR: ErrorBody = {
-  code: 'INTERNAL_ERROR',
+  code: 'INTERNAL_SERVER_ERROR',
   message: 'Internal server error',
 };
 
@@ -25,7 +25,17 @@ function isErrorBody(value: unknown): value is ErrorBody {
   );
 }
 
+/** Nest keeps the body parser's own error as the exception's cause. */
+function isInvalidJson(exception: HttpException): boolean {
+  const cause = exception.cause as { type?: unknown } | undefined;
+  return cause?.type === 'entity.parse.failed';
+}
+
 function toErrorBody(exception: HttpException): ErrorBody {
+  if (isInvalidJson(exception)) {
+    return { code: 'INVALID_JSON', message: 'Request body is not valid JSON' };
+  }
+
   const response = exception.getResponse();
 
   // Thrown with our shape, e.g. new ConflictException({ code, message }).
@@ -35,7 +45,7 @@ function toErrorBody(exception: HttpException): ErrorBody {
   }
 
   // Thrown the Nest way, e.g. new NotFoundException('User not found'):
-  // the code comes from the status name (NOT_FOUND, BAD_REQUEST, ...).
+  // the code comes from the status name (NOT_FOUND, PAYLOAD_TOO_LARGE, ...).
   const raw =
     typeof response === 'object' && response !== null && 'message' in response
       ? (response as { message: unknown }).message
@@ -56,7 +66,8 @@ function toErrorBody(exception: HttpException): ErrorBody {
  * - DomainError: status from the domainErrorStatus table.
  * - HttpException: its own status.
  * Unexpected errors (and 5xx other than 501) answer a generic
- * INTERNAL_ERROR and are logged, so no internals reach the client.
+ * INTERNAL_SERVER_ERROR and are logged, so no internals reach the client.
+ * UNAUTHENTICATED also sends `WWW-Authenticate: Bearer` (RFC 6750).
  */
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -68,6 +79,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     if (exception instanceof DomainError) {
       const status = domainErrorStatus[exception.code];
       if (status !== undefined) {
+        if (exception.code === 'UNAUTHENTICATED') {
+          res.setHeader('WWW-Authenticate', 'Bearer');
+        }
         const payload: ErrorResponse = {
           error: { code: exception.code, message: exception.message },
         };
@@ -76,7 +90,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
       }
       this.logger.error(
         `No HTTP status mapped for domain error code "${exception.code}": add it to domainErrorStatus`,
+        exception.stack,
       );
+      const payload: ErrorResponse = { error: INTERNAL_ERROR };
+      res.status(HttpStatus.INTERNAL_SERVER_ERROR).json(payload);
+      return;
     }
 
     const status =

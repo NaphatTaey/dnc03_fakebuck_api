@@ -12,3 +12,12 @@ export type PublicUser = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+/**
+ * A user with the stored password hash, for checking a password. Never put
+ * it in a response or a log: map `user` with toUserResponse() instead.
+ */
+export type UserCredentials = {
+  user: PublicUser;
+  passwordHash: string;
+};
